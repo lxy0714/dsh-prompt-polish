@@ -8,16 +8,37 @@
 
 ## 安装
 
-本插件是一个 DSH bundle，包含 Host 端（`index.js`）与 Client 端（`client.js`），由 `cordis.patch.yml` 挂载。
+本插件是一个 DSH bundle，包含 Host 端（`index.js`）与 Client 端（`client.js`），由 `cordis.patch.yml` 挂载。当前发布版本 **`v1.0.0`**，只在 DSH `0.3.0-rc.1` 上实测通过（包括润色调用、改动对比、结果切换、三档对比、设置保存与「采用」替换草稿）；其他 DSH 版本未验证，请勿假定兼容。
+
+### 方式一：从 Releases 下载固定版本（推荐）
+
+1. 打开 [Releases](https://github.com/lxy0714/dsh-prompt-polish/releases/tag/v1.0.0)，下载 `dsh-prompt-polish-1.0.0.tgz`（同页另附 `SHA256SUMS.txt` 用于校验）。
+2. 通过 DSH 插件管理器添加该 TGZ 文件；或使用命令行（把 `<profile>` 换成你的实际 profile 名称）：
+
+   ```sh
+   dsh plugin --profile <profile> add ./dsh-prompt-polish-1.0.0.tgz
+   ```
+
+3. 启用插件并刷新或重启 DSH。
+
+### 方式二：直接从 GitHub 安装
+
+```sh
+dsh plugin --profile web add github:lxy0714/dsh-prompt-polish#v1.0.0
+```
+
+桌面用户请使用应用自己的插件管理器及实际 profile，不要把 `web` 原样套到所有部署。
+
+### 方式三：克隆源码后从本地目录安装
 
 ```sh
 git clone https://github.com/lxy0714/dsh-prompt-polish.git
 cd dsh-prompt-polish
 ```
 
-克隆后在 **DSH 插件管理器**中选择本目录安装并启用，然后刷新或重启 DSH。桌面用户请使用应用自己的插件管理器及实际 profile。
+克隆后在 **DSH 插件管理器**中选择本目录安装并启用，然后刷新或重启 DSH。
 
-目前只在 DSH `0.3.0-rc.1` 上实测通过，包括润色调用、改动对比、结果切换、三档对比、设置保存与「采用」替换草稿。其他 DSH 版本未验证，请勿假定兼容。
+安装并启用后**刷新或重启 DSH，新建对话**，输入框工具栏右侧会出现「✦ 润色」按钮。如果没看到，请检查 设置 → 提示词润色 →「启用润色按钮」是否打开。
 
 目前仅发布 GitHub，**未发布 npm**；`package.json` 保留 `private: true` 以避免误发布，不影响从 Git 仓库安装。
 
