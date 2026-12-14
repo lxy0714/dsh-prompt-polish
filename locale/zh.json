@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "title": "提示词润色",
+    "description": "在输入框旁一键把草稿改成更清晰的提示词。支持在设置里选择润色的模型与强度（轻量 / 标准 / 深度）。"
+  },
+  "composer": {
+    "button": "润色",
+    "buttonAria": "润色输入框里的提示词",
+    "working": "润色中…",
+    "empty": "输入框是空的",
+    "failed": "润色失败",
+    "undo": "撤销润色"
+  },
+  "settings": {
+    "title": "提示词润色",
+    "enabled": "启用润色按钮",
+    "provider": "润色模型提供方",
+    "model": "润色模型",
+    "strength": "润色强度",
+    "strengthMinimal": "轻量 — 只修正错别字和语法",
+    "strengthStandard": "标准 — 优化表述、结构、上下文",
+    "strengthThorough": "深度 — 重写成结构完整的专业提示词",
+    "save": "保存",
+    "saved": "已保存",
+    "failed": "保存失败",
+    "noModels": "没有发现可用模型",
+    "modelPlaceholder": "未选择模型"
+  }
+}

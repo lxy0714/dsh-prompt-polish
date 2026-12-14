@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "title": "Prompt polish",
+    "description": "One click in the composer rewrites your draft into a clearer prompt. Pick the polish model and strength (light / standard / deep) in Settings."
+  },
+  "composer": {
+    "button": "Polish",
+    "buttonAria": "Polish the prompt in the composer",
+    "working": "Polishing…",
+    "empty": "The composer is empty",
+    "failed": "Polish failed",
+    "undo": "Undo polish"
+  },
+  "settings": {
+    "title": "Prompt polish",
+    "enabled": "Enable the polish button",
+    "provider": "Polish model provider",
+    "model": "Polish model",
+    "strength": "Polish strength",
+    "strengthMinimal": "Light — fix typos and grammar only",
+    "strengthStandard": "Standard — improve wording, structure and context",
+    "strengthThorough": "Deep — rewrite into a complete professional prompt",
+    "save": "Save",
+    "saved": "Saved",
+    "failed": "Save failed",
+    "noModels": "No models found",
+    "modelPlaceholder": "No model selected"
+  }
+}

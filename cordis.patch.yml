@@ -1,0 +1,9 @@
+# dsh-prompt-polish bundle patch layer — insert one Host row for the plugin.
+- insert:
+    - id: dsh-prompt-polish
+      name: dsh-prompt-polish
+      config:
+        enabled: true
+        provider: ''
+        model: ''
+        strength: standard
