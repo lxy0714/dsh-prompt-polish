@@ -1,0 +1,16 @@
+node_modules/
+coverage/
+artifacts/
+.cache/
+.env
+.env.*
+!.env.example
+*.log
+*.tgz
+*.zip
+*.pem
+*.key
+*.p12
+*.pfx
+.DS_Store
+Thumbs.db
