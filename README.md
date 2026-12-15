@@ -8,15 +8,15 @@
 
 ## 安装
 
-本插件是一个 DSH bundle，包含 Host 端（`index.js`）与 Client 端（`client.js`），由 `cordis.patch.yml` 挂载。当前发布版本 **`v1.0.0`**，只在 DSH `0.3.0-rc.1` 上实测通过（包括润色调用、改动对比、结果切换、三档对比、设置保存与「采用」替换草稿）；其他 DSH 版本未验证，请勿假定兼容。
+本插件是一个 DSH bundle，包含 Host 端（`index.js`）与 Client 端（`client.js`），由 `cordis.patch.yml` 挂载。当前发布版本 **`v1.0.1`**，在 `package.json` 中声明支持 DSH `0.3.0-rc.1 || 0.3.0-rc.2`，要求 Node.js `^24.22.3 || >=26.13.1`。`v1.0.0` 在 DSH `0.3.0-rc.1` 上实测通过完整界面流程（润色调用、改动对比、结果切换、三档对比、设置保存与「采用」替换草稿）；`v1.0.1` 在 DSH `0.3.0-rc.2` + Node `24.22.3` 的隔离 profile 中验证了安装、组合加载与 Host 路由（配置读取、模型列表、空输入校验）。其他 DSH 版本未验证，请勿假定兼容。
 
 ### 方式一：从 Releases 下载固定版本（推荐）
 
-1. 打开 [Releases](https://github.com/lxy0714/dsh-prompt-polish/releases/tag/v1.0.0)，下载 `dsh-prompt-polish-1.0.0.tgz`（同页另附 `SHA256SUMS.txt` 用于校验）。
+1. 打开 [Releases](https://github.com/lxy0714/dsh-prompt-polish/releases/tag/v1.0.1)，下载 `dsh-prompt-polish-1.0.1.tgz`（同页另附 `SHA256SUMS.txt` 用于校验）。
 2. 通过 DSH 插件管理器添加该 TGZ 文件；或使用命令行（把 `<profile>` 换成你的实际 profile 名称）：
 
    ```sh
-   dsh plugin --profile <profile> add ./dsh-prompt-polish-1.0.0.tgz
+   dsh plugin --profile <profile> add ./dsh-prompt-polish-1.0.1.tgz
    ```
 
 3. 启用插件并刷新或重启 DSH。
@@ -24,7 +24,7 @@
 ### 方式二：直接从 GitHub 安装
 
 ```sh
-dsh plugin --profile web add github:lxy0714/dsh-prompt-polish#v1.0.0
+dsh plugin --profile web add github:lxy0714/dsh-prompt-polish#v1.0.1
 ```
 
 桌面用户请使用应用自己的插件管理器及实际 profile，不要把 `web` 原样套到所有部署。
@@ -81,7 +81,7 @@ cd dsh-prompt-polish
 - 「采用」会**整体替换**当前草稿；若草稿里含有 `@` 文件引用或附件，请先确认是否需要保留。
 - 撤销 / 恢复 / 历史只对当前页面有效，刷新或关闭页面后清空；历史最多保留 5 条。
 - 「生成三档对比」会连续调用模型 3 次，会产生 3 次用量。
-- 结果质量取决于所选模型；在 DSH 0.3.0-rc.1 上实测使用的是 `dp / deepseek-v4.1-flash`，其他模型未做效果验证。
+- 结果质量取决于所选模型；在 DSH 0.3.0-rc.1 上实测使用的是 `dp / deepseek-v4.1-flash`，其他模型未做效果验证。`v1.0.1` 在 DSH 0.3.0-rc.2 上只验证了安装、加载与 Host 路由，没有在 rc.2 上重新做真实模型的界面效果验证。
 - 配置保存在用户目录的 `storages/dsh-prompt-polish.json`，不写入仓库。
 
 ## 权限与实现
@@ -96,6 +96,11 @@ cd dsh-prompt-polish
 升级前先备份自己改过的源码，在插件管理器里更新后刷新或重启 DSH。卸载只移除本插件，不要删除 DSH 的会话或其他插件数据。
 
 反馈请到 [Issues](https://github.com/lxy0714/dsh-prompt-polish/issues)，请附 DSH 版本、插件版本、最小复现和已脱敏的错误信息；不要上传令牌、整个 profile、会话原文或私人项目。
+
+### 版本记录
+
+- **`v1.0.1`** — 兼容 DSH `0.3.0-rc.2`：`engines.dsh` 精确声明 `0.3.0-rc.1 || 0.3.0-rc.2`；`engines.node` 对齐 DSH 0.3.0-rc.2 的 `^24.22.3 || >=26.13.1`。插件功能代码与 `v1.0.0` 相同，无新增模型调用或行为变更。
+- **`v1.0.0`** — 首个公开发布：预览对比浮层、5 档强度、6 种玩法、三档对比、历史/撤销/恢复、可配置模型与长期偏好。
 
 [许可证](LICENSE)
 
