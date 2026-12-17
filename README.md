@@ -100,6 +100,8 @@ cd dsh-prompt-polish
   - 带 `Origin` 时必须与 `Host` 的 hostname **和端口**都一致；`Origin: null`（sandbox iframe、`file:` 文档）与 `file://` 等非 http(s) 起源一律拒绝。
 - `POST /log` 有速率限制（每滚动 60 秒最多 60 条）与文件上限（512 KB，超出后轮转为 `client.log.1`），避免本机任意进程把这个端点当磁盘写入器。
 - 请求体上限 256 KB；超出返回 413，非法 JSON 返回 400。
+- **取消**：`POST /polish` 与 `/polish/batch` 会把客户端断开（面板关闭、页面刷新、连接中断）转成 `AbortSignal` 传给 `ctx.llm.stream()`。调用方走后不再继续生成，`/polish/batch` 也不会再发起剩余档位。
+- **并发去重**：同一 `(text, provider, model, strength, mode, sessionId)` 的并发请求合并为一次模型调用，两个调用方拿到同一份结果。串行重复请求不去重；任一参数不同也不去重。
 - 润色调用走 DSH 的 `ctx.llm.stream()`，使用当前默认或设置里指定的 provider / model。**本插件不自行发起任何网络请求**，也不读取凭据。
 - Client 端通过 `conversation.input.right` 插槽注入工具栏按钮，通过 `settings.section` 注入设置页。渲染只用 React 文本节点，不使用 `innerHTML` / `dangerouslySetInnerHTML` / `eval`。
 - 错误日志只记录 `where` / `message` / `stack`，**不记录用户草稿内容**。
@@ -118,6 +120,7 @@ cd dsh-prompt-polish
 
 ### 版本记录
 
+- **`v1.2.0`** — 传输层行为改进：请求中止信号接到模型流（关掉面板或刷新页面即取消生成，不再空烧 token，三档对比最多省 3 次调用）；同一草稿的并发请求合并为一次计费；`/polish/batch` 在调用方离开后不再发起后续档位。同时把 Host 端的安全与传输行为固化为 24 项自动化测试（`test/host.test.mjs`、`test/transport.test.mjs`），并加入 CI（Node 24.22.3 + 24 双矩阵）。
 - **`v1.1.1`** — 安全加固，无功能变更：`Host`/`Origin` 校验改为 URL 解析后精确比对（修复 `127.0.0.1:62045@evil.com` 这类前缀绕过，并在 `Host` 含 `/ \ ? # @` 或空白时直接拒绝）；拒绝 `Origin: null` 与非 http(s) 起源；`Origin` 端口必须与 `Host` 一致；`POST /log` 增加每分钟 60 条限流与 512 KB 文件上限（超出轮转）。插件代码与 `v1.1.0` 功能等价。
 - **`v1.1.0`** — 兼容性声明更新：`engines.dsh` 扩展为 `0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4`，纳入 DSH `0.3.0-rc.3` 与 `0.3.0-rc.4`。**口径说明**：这两个新版本只做了静态核对（`cordis.patch.yml` 引用的宿主服务 `webServer` / `llm`、客户端插槽 `conversation.input.right` / `settings.section` 在该版本仍然存在），**没有**在新版本上重跑界面流程、Host 集成或真实模型调用。插件功能代码与 `v1.0.1` 完全相同，无任何行为变更；本版本只改 `package.json` 的 `engines.dsh` 与本文档。
 - **`v1.0.1`** — 兼容 DSH `0.3.0-rc.2`：`engines.dsh` 精确声明 `0.3.0-rc.1 || 0.3.0-rc.2`；`engines.node` 对齐 DSH 0.3.0-rc.2 的 `^24.22.3 || >=26.13.1`。插件功能代码与 `v1.0.0` 相同，无新增模型调用或行为变更。

@@ -290,6 +290,83 @@ function pickUsage(usage) {
   return Object.keys(out).length > 0 ? out : null;
 }
 
+/**
+ * Abort signal that fires when the caller goes away.
+ *
+ * A closed panel or a page refresh destroys the socket, and without this the
+ * stream keeps generating and billing tokens with nobody to read the result.
+ * The batch route pays triple, so it matters most there.
+ */
+function clientAbortSignal(req, res) {
+  const controller = new AbortController();
+  // `res` emits 'close' both on normal completion and on abort; aborting an
+  // already-finished controller is a no-op, so one listener covers both.
+  const abort = () => {
+    if (!controller.signal.aborted) controller.abort();
+  };
+  if (typeof res?.on === 'function') {
+    res.on('close', abort);
+    res.on('error', abort);
+  }
+  if (typeof req?.on === 'function') req.on('aborted', abort);
+  return { signal: controller.signal, dispose: () => controller.abort() };
+}
+
+/**
+ * Track one in-flight generation so an identical request can join it.
+ *
+ * Double-clicking the button, or the panel re-issuing the same request after a
+ * render, otherwise pays for the same completion twice. Keyed by everything that
+ * changes the prompt or the route, so a genuine difference still costs a call.
+ */
+const inFlight = new Map();
+
+function dedupeKey(parts) {
+  return JSON.stringify(parts);
+}
+
+/**
+ * Run `factory` once per key while it is in progress.
+ *
+ * The returned entry carries its own AbortController: the first caller owns the
+ * network request, and joining callers wait on the shared promise. When every
+ * participant has gone away the shared work is aborted so nothing keeps billing.
+ */
+function joinOrStart(key, run) {
+  const existing = inFlight.get(key);
+  if (existing) {
+    existing.waiters += 1;
+    return existing;
+  }
+  const entry = { waiters: 1, promise: null, controller: new AbortController(), settled: false };
+  entry.promise = (async () => run(entry.controller.signal))();
+  inFlight.set(key, entry);
+  // Clear on settle so a later identical request starts fresh rather than
+  // replaying a stale result.
+  entry.promise.then(
+    () => {
+      entry.settled = true;
+      if (inFlight.get(key) === entry) inFlight.delete(key);
+    },
+    () => {
+      entry.settled = true;
+      if (inFlight.get(key) === entry) inFlight.delete(key);
+    },
+  );
+  return entry;
+}
+
+/** Release one participant; abort the shared work when the last one leaves. */
+function leave(key, entry) {
+  entry.waiters -= 1;
+  if (entry.waiters > 0) return;
+  if (inFlight.get(key) === entry) inFlight.delete(key);
+  // A finished generation has nothing left to cancel. Aborting it anyway would
+  // make a late listener observe a spurious cancellation for work that already
+  // succeeded, so only an outstanding run is aborted.
+  if (!entry.settled && !entry.controller.signal.aborted) entry.controller.abort();
+}
+
 export const name = 'dsh-prompt-polish';
 export const inject = ['webServer'];
 
@@ -480,16 +557,34 @@ export function apply(ctx, config = {}) {
           return;
         }
 
+        const client = clientAbortSignal(req, res);
+        const key = dedupeKey(['one', provider, model, strength, mode, sessionId || '', text]);
+        const entry = joinOrStart(key, (signal) =>
+          runOne(llm, provider, model, text, strength, mode, sessionId, signal),
+        );
+        // Leaving on abort is what lets the last participant cancel the shared
+        // stream instead of billing for a result nobody will read.
+        const release = () => leave(key, entry);
+        client.signal.addEventListener('abort', release, { once: true });
+
         let result;
         try {
-          result = await runOne(llm, provider, model, text, strength, mode, sessionId);
+          result = await entry.promise;
         } catch (e) {
+          client.signal.removeEventListener('abort', release);
+          release();
+          // A client that vanished mid-generation is not an error to report; the
+          // socket is already gone and there is nobody to receive the JSON.
+          if (client.signal.aborted) return;
           writeJson(res, {
             ok: false,
             error: { code: 'llm-call-failed', message: e && e.message ? e.message : String(e) },
           });
           return;
         }
+        client.signal.removeEventListener('abort', release);
+        release();
+        if (client.signal.aborted) return;
         if (result.failure) {
           writeJson(res, { ok: false, error: result.failure });
           return;
@@ -535,32 +630,60 @@ export function apply(ctx, config = {}) {
           return;
         }
 
-        // Sequential on purpose: three parallel calls on one route invite rate
-        // limits, and the caller shows them progressively anyway.
-        const variants = [];
-        for (const spec of BATCH_SPECS) {
-          try {
-            const r = await runOne(llm, provider, model, text, spec.strength, mode, sessionId);
-            variants.push({
-              id: spec.id,
-              label: spec.label,
-              strength: spec.strength,
-              text: r.text,
-              usage: r.usage,
-              elapsedMs: r.elapsedMs,
-              ...(r.failure ? { error: r.failure } : {}),
-            });
-          } catch (e) {
-            variants.push({
-              id: spec.id,
-              label: spec.label,
-              strength: spec.strength,
-              text: '',
-              elapsedMs: 0,
-              error: { code: 'llm-call-failed', message: e && e.message ? e.message : String(e) },
-            });
+        const client = clientAbortSignal(req, res);
+        const key = dedupeKey(['batch', provider, model, mode, sessionId || '', text]);
+        const entry = joinOrStart(key, async (signal) => {
+          // Sequential on purpose: three parallel calls on one route invite rate
+          // limits, and the caller shows them progressively anyway.
+          const variants = [];
+          for (const spec of BATCH_SPECS) {
+            // Stop paying the moment the caller is gone: the remaining specs
+            // would each be a fresh billed completion.
+            if (signal.aborted) break;
+            try {
+              const r = await runOne(llm, provider, model, text, spec.strength, mode, sessionId, signal);
+              variants.push({
+                id: spec.id,
+                label: spec.label,
+                strength: spec.strength,
+                text: r.text,
+                usage: r.usage,
+                elapsedMs: r.elapsedMs,
+                ...(r.failure ? { error: r.failure } : {}),
+              });
+            } catch (e) {
+              variants.push({
+                id: spec.id,
+                label: spec.label,
+                strength: spec.strength,
+                text: '',
+                elapsedMs: 0,
+                error: { code: 'llm-call-failed', message: e && e.message ? e.message : String(e) },
+              });
+            }
           }
+          return variants;
+        });
+        const release = () => leave(key, entry);
+        client.signal.addEventListener('abort', release, { once: true });
+
+        let variants;
+        try {
+          variants = await entry.promise;
+        } catch (e) {
+          client.signal.removeEventListener('abort', release);
+          release();
+          if (client.signal.aborted) return;
+          writeJson(res, {
+            ok: false,
+            error: { code: 'llm-call-failed', message: e && e.message ? e.message : String(e) },
+          });
+          return;
         }
+        client.signal.removeEventListener('abort', release);
+        release();
+        if (client.signal.aborted) return;
+
         const anyText = variants.some((v) => v.text);
         if (!anyText) {
           writeJson(res, { ok: false, error: { code: 'empty-result', message: 'all variants were empty' } });

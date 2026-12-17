@@ -1,6 +1,6 @@
 {
   "name": "dsh-prompt-polish",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -12,6 +12,10 @@
     "prompt-polish",
     "prompt"
   ],
+  "scripts": {
+    "test": "node --test test/host.test.mjs test/transport.test.mjs",
+    "check": "node --check index.js && node --check client.js && npm test"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

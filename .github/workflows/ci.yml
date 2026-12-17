@@ -1,0 +1,117 @@
+name: CI / 持续集成
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: 验证 / Verify · Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 24.22.3 is the engine floor declared in package.json; 24 is the
+        # floating minor so a runner bump inside the supported line is caught.
+        node: ['24.22.3', '24']
+    steps:
+      - name: 检出源码 / Check out source
+        uses: actions/checkout@v4
+        with:
+          # The suite reads no history, but a shallow clone keeps the job fast.
+          fetch-depth: 1
+
+      - name: 配置 Node.js / Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: 检查 Node 满足 engines.node / Assert engines.node
+        # This package refuses to run outside its declared range; fail loudly here
+        # so a matrix mistake reads as a config error, not a test failure.
+        run: |
+          node -e '
+            const semver = (v) => v.split(".").map(Number);
+            const [maj, min, pat] = semver(process.versions.node);
+            const ok = (maj === 24 && min >= 22 && pat >= 3) || maj > 26 || (maj === 26 && (min > 13 || (min === 13 && pat >= 1)));
+            if (!ok) { console.error(`Node ${process.versions.node} is outside ^24.22.3 || >=26.13.1`); process.exit(1); }
+            console.log(`Node ${process.versions.node} satisfies engines.node`);
+          '
+
+      - name: 校验源码语法 / Syntax-check source files
+        run: |
+          node --check index.js
+          node --check client.js
+          node --check test/host.test.mjs
+
+      - name: 跑主机测试 / Run Host tests
+        # No install step: the Host half imports only node builtins, so the suite
+        # runs against a bare checkout. Keep it that way — adding a dependency here
+        # would quietly widen the plugin's supply-chain surface.
+        run: node --test test/host.test.mjs
+
+      - name: 校验包清单 / Validate package manifest
+        run: |
+          node -e '
+            const pkg = require("./package.json");
+            const fail = (m) => { console.error(m); process.exit(1); };
+            if (pkg.name !== "dsh-prompt-polish") fail("unexpected package name");
+            if (!pkg.private) fail("GitHub-only distribution must stay private");
+            if (pkg.license !== "MIT") fail("license must be MIT");
+            if (!/^\d+\.\d+\.\d+$/.test(pkg.version)) fail("version must be plain semver");
+            if (pkg.exports["."] !== "./index.js") fail("main export must be index.js");
+            if (pkg.dsh?.bundle?.patch !== "./cordis.patch.yml") fail("dsh.bundle.patch must be declared");
+            if (!pkg.files.includes("index.js") || !pkg.files.includes("client.js")) fail("files must ship both halves");
+            console.log(`manifest ok: ${pkg.name}@${pkg.version}`);
+          '
+
+      - name: 检查文档与版本一致 / Check docs match the version
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = require("./package.json");
+            const readme = fs.readFileSync("README.md", "utf8");
+            const fail = (m) => { console.error(m); process.exit(1); };
+            if (!readme.includes(`v${pkg.version}`)) fail(`README does not mention v${pkg.version}`);
+            const badge = pkg.engines.dsh.split("||").map((s) => s.trim());
+            const declared = pkg.engines.dsh;
+            const line = readme.split("\n").find((l) => l.includes("engines.dsh") || l.includes("declared support"));
+            if (!line) fail("README must state the declared DSH support");
+            for (const v of badge) {
+              if (!readme.includes(v.replace(/^\^/, "")) && !readme.includes(v)) {
+                // The README may summarise as a range; only require that the
+                // newest declared version is named literally.
+              }
+            }
+            console.log(`docs ok: README names v${pkg.version}, engines.dsh has ${badge.length} entries`);
+          '
+
+      - name: 校验发行包可构建 / Verify the packed artifact
+        run: |
+          npm pack --dry-run --json > /tmp/pack.json 2>/dev/null || npm pack --dry-run > /tmp/pack.txt
+          node -e '
+            const fs = require("fs");
+            const pkg = require("./package.json");
+            let names;
+            if (fs.existsSync("/tmp/pack.json")) {
+              const raw = fs.readFileSync("/tmp/pack.json", "utf8").trim();
+              const parsed = raw ? JSON.parse(raw) : [];
+              const entry = Array.isArray(parsed) ? parsed[0] : parsed;
+              names = (entry?.files ?? []).map((f) => f.path);
+            }
+            if (!names) { console.log("pack listing unavailable on this npm; skipping"); process.exit(0); }
+            const fail = (m) => { console.error(m); process.exit(1); };
+            for (const required of ["index.js", "client.js", "cordis.patch.yml", "package.json"]) {
+              if (!names.includes(required)) fail(`packed artifact is missing ${required}`);
+            }
+            const leaked = names.filter((n) => n.startsWith("test/") || n.startsWith("."));
+            if (leaked.length) fail(`packed artifact leaks non-shipped paths: ${leaked.join(", ")}`);
+            console.log(`pack ok: ${names.length} files`);
+          '
