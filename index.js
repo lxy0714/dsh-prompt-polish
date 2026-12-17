@@ -86,12 +86,43 @@ function logFile() {
   return path.join(home, 'logs', 'dsh-prompt-polish', 'client.log');
 }
 
+/**
+ * Client log caps. These routes carry no authentication beyond the loopback
+ * `Host` check, so an unlimited append would let any local process fill the
+ * user's disk. The file is rotated in place once it passes the cap.
+ */
+const CLIENT_LOG_MAX_BYTES = 512 * 1024;
+
+/** Accept at most this many reports per rolling window from this process. */
+const CLIENT_LOG_MAX_PER_MINUTE = 60;
+let clientLogWindowStart = 0;
+let clientLogCount = 0;
+
+/** Rate limit one log report; returns false when the caller is over budget. */
+function clientLogAllowed(now = Date.now()) {
+  if (now - clientLogWindowStart >= 60_000) {
+    clientLogWindowStart = now;
+    clientLogCount = 0;
+  }
+  clientLogCount += 1;
+  return clientLogCount <= CLIENT_LOG_MAX_PER_MINUTE;
+}
+
 /** Append one client report; never throws into the route. */
 function appendClientLog(entry) {
   try {
     const f = logFile();
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.appendFileSync(f, JSON.stringify(entry) + '\n', 'utf8');
+    const line = JSON.stringify(entry) + '\n';
+    // Rotate before appending so the file never grows past the cap. Keeping one
+    // previous generation preserves the report that likely explains a loop.
+    try {
+      const size = fs.statSync(f).size;
+      if (size + Buffer.byteLength(line) > CLIENT_LOG_MAX_BYTES) {
+        fs.renameSync(f, f + '.1');
+      }
+    } catch { /* first write, or rename raced another writer: just append */ }
+    fs.appendFileSync(f, line, 'utf8');
   } catch { /* logging must never break a request */ }
 }
 
@@ -158,29 +189,91 @@ function writeJson(res, value, status = 200) {
   res.end(JSON.stringify(value));
 }
 
-function isLoopbackHost(value) {
-  if (!value) return false;
-  const v = String(value).toLowerCase().trim();
-  return (
-    v.startsWith('127.0.0.1:') ||
-    v.startsWith('localhost:') ||
-    v === '127.0.0.1' ||
-    v === 'localhost' ||
-    v.startsWith('[::1]')
-  );
+/**
+ * Loopback host names we accept verbatim. A request whose `Host`/authority is
+ * anything else is refused, because this plugin's routes have no other
+ * authentication: anything able to reach them can spend the user's model quota.
+ */
+const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
+
+/** Header fields may arrive as arrays; take the first value only. */
+function headerString(value) {
+  if (Array.isArray(value)) return typeof value[0] === 'string' ? value[0] : '';
+  return typeof value === 'string' ? value : '';
 }
 
+/**
+ * Parse an HTTP authority (`host` or `host:port`) into a normalized hostname,
+ * refusing anything the WHATWG URL parser would reinterpret. The previous
+ * prefix check (`startsWith('127.0.0.1:')`) admitted `127.0.0.1:62045@evil.com`,
+ * which parses to the host `evil.com`; parsing first removes that class of bug.
+ * @returns the lowercased hostname, or null when the authority is not loopback.
+ */
+function loopbackHostname(authority) {
+  const raw = String(authority || '').trim();
+  if (!raw) return null;
+  // A well-formed authority is only `host` or `host:port`. Any path, query,
+  // fragment, userinfo separator or backslash means the caller sent something
+  // else — `localhost:62045/`, `127.0.0.1:62045@evil.com` — so refuse instead
+  // of letting the URL parser reinterpret which part is the real host.
+  if (/[/\\?#@\s]/.test(raw)) return null;
+  let parsed;
+  try {
+    // A placeholder scheme is enough: we only read back the parsed authority.
+    parsed = new URL(`http://${raw}`);
+  } catch {
+    return null;
+  }
+  // Belt and braces: even with the character filter above, never trust a parse
+  // that produced userinfo or a non-root path.
+  if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) return null;
+  const name = parsed.hostname.toLowerCase();
+  return LOOPBACK_HOSTNAMES.has(name) ? name : null;
+}
+
+/**
+ * Decide whether one request may use these routes.
+ *
+ * Requires a loopback `Host` authority, and — when the browser sends `Origin`
+ * — an origin whose hostname is the same loopback authority, so a page on any
+ * other site cannot drive these routes cross-origin. Requests without `Origin`
+ * are allowed only because same-origin `fetch` from the app itself omits it for
+ * some GETs; they still had to pass the loopback `Host` check.
+ */
 function isAllowed(req) {
   try {
-    const host = req.headers?.host;
-    const hostValue = Array.isArray(host) ? host[0] : host;
-    if (!hostValue || !isLoopbackHost(hostValue)) return false;
-    const origin = req.headers?.origin;
-    const originValue = Array.isArray(origin) ? origin[0] : origin;
-    if (originValue === undefined) return true;
-    return new URL(originValue).host.toLowerCase() === String(hostValue).trim().toLowerCase();
+    const hostName = loopbackHostname(headerString(req.headers?.host));
+    if (!hostName) return false;
+
+    const rawOrigin = req.headers?.origin;
+    // Absent Origin: not a cross-origin browser request we can see; the
+    // loopback Host check above still had to pass.
+    if (rawOrigin === undefined) return true;
+
+    const origin = headerString(rawOrigin);
+    // An opaque origin serializes to the literal string `null` (sandboxed
+    // iframe, `file:` document, some redirects). It carries no host to compare,
+    // so it is refused instead of silently matching.
+    if (!origin || origin === 'null') return false;
+
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    if (parsed.hostname.toLowerCase() !== hostName) return false;
+    // The browser always includes the port for a non-default scheme; require it
+    // to match the Host header so `localhost:62045` cannot be driven by
+    // `localhost:9999`.
+    return parsed.port === loopbackPort(headerString(req.headers?.host));
   } catch {
     return false;
+  }
+}
+
+/** Port as the URL parser reads it, or '' for the scheme default. */
+function loopbackPort(authority) {
+  try {
+    return new URL(`http://${String(authority || '').trim()}`).port;
+  } catch {
+    return '\u0000';
   }
 }
 
@@ -323,6 +416,12 @@ export function apply(ctx, config = {}) {
 
       if (method === 'POST' && urlPath === LOG_ROUTE) {
         const body = await readJsonBody(req);
+        // Bound disk use: this endpoint needs no credentials beyond the loopback
+        // Host check, so it must not accept unbounded traffic.
+        if (!clientLogAllowed()) {
+          writeJson(res, { ok: false, error: { code: 'rate-limited', message: 'too many log reports' } }, 429);
+          return;
+        }
         appendClientLog({
           time: new Date().toISOString(),
           where: typeof body.where === 'string' ? body.where.slice(0, 120) : 'unknown',

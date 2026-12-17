@@ -94,10 +94,21 @@ cd dsh-prompt-polish
 
 ## 权限与实现
 
-- Host 端通过 `webServer` 注册同源 HTTP 路由 `/_dsh/prompt-polish/*`，只接受本机回环来源。
-- 润色调用走 DSH 的 `ctx.llm.stream()`，使用当前默认或设置里指定的 provider / model。
-- Client 端通过 `conversation.input.right` 插槽注入工具栏按钮，通过 `settings.section` 注入设置页。
+- Host 端通过 `webServer` 注册同源 HTTP 路由 `/_dsh/prompt-polish/*`。DSH 的 webServer 分发层本身不做认证，所以本插件自己把关：
+  - `Host` 头必须是回环地址（`127.0.0.1`、`localhost`、`[::1]`），且先经 WHATWG `URL` 解析再比对 hostname。早期的 `startsWith('127.0.0.1:')` 前缀匹配会放行 `127.0.0.1:62045@evil.com`（真实目标是 `evil.com`），已修复。
+  - 含 `/`、`\`、`?`、`#`、`@` 或空白的 `Host` 一律拒绝，不交给解析器去猜。
+  - 带 `Origin` 时必须与 `Host` 的 hostname **和端口**都一致；`Origin: null`（sandbox iframe、`file:` 文档）与 `file://` 等非 http(s) 起源一律拒绝。
+- `POST /log` 有速率限制（每滚动 60 秒最多 60 条）与文件上限（512 KB，超出后轮转为 `client.log.1`），避免本机任意进程把这个端点当磁盘写入器。
+- 请求体上限 256 KB；超出返回 413，非法 JSON 返回 400。
+- 润色调用走 DSH 的 `ctx.llm.stream()`，使用当前默认或设置里指定的 provider / model。**本插件不自行发起任何网络请求**，也不读取凭据。
+- Client 端通过 `conversation.input.right` 插槽注入工具栏按钮，通过 `settings.section` 注入设置页。渲染只用 React 文本节点，不使用 `innerHTML` / `dangerouslySetInnerHTML` / `eval`。
+- 错误日志只记录 `where` / `message` / `stack`，**不记录用户草稿内容**。
 - 源码文件：`index.js`（Host）、`client.js`（Client）、`cordis.patch.yml`（挂载点）、`locale/*.json`（元数据）、`icon.svg`（图标）。
+
+### 已知边界
+
+- 这些路由没有 token 认证。任何能在本机发 HTTP 请求的进程都可以伪造 `Host: localhost:<port>` 调用它们，从而消耗你配置的模型额度。这是本插件的设计边界，不是缺陷修复项；如果你需要更强的隔离，请只在受信任的单用户机器上启用。
+- `body.provider` / `body.model` 由调用方指定，插件不做白名单校验（否则会与用户自定义 provider 冲突）。它只能选择 DSH 已配置的 provider，不会凭空创建凭据。
 
 ## 升级、卸载与反馈
 
@@ -107,6 +118,7 @@ cd dsh-prompt-polish
 
 ### 版本记录
 
+- **`v1.1.1`** — 安全加固，无功能变更：`Host`/`Origin` 校验改为 URL 解析后精确比对（修复 `127.0.0.1:62045@evil.com` 这类前缀绕过，并在 `Host` 含 `/ \ ? # @` 或空白时直接拒绝）；拒绝 `Origin: null` 与非 http(s) 起源；`Origin` 端口必须与 `Host` 一致；`POST /log` 增加每分钟 60 条限流与 512 KB 文件上限（超出轮转）。插件代码与 `v1.1.0` 功能等价。
 - **`v1.1.0`** — 兼容性声明更新：`engines.dsh` 扩展为 `0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4`，纳入 DSH `0.3.0-rc.3` 与 `0.3.0-rc.4`。**口径说明**：这两个新版本只做了静态核对（`cordis.patch.yml` 引用的宿主服务 `webServer` / `llm`、客户端插槽 `conversation.input.right` / `settings.section` 在该版本仍然存在），**没有**在新版本上重跑界面流程、Host 集成或真实模型调用。插件功能代码与 `v1.0.1` 完全相同，无任何行为变更；本版本只改 `package.json` 的 `engines.dsh` 与本文档。
 - **`v1.0.1`** — 兼容 DSH `0.3.0-rc.2`：`engines.dsh` 精确声明 `0.3.0-rc.1 || 0.3.0-rc.2`；`engines.node` 对齐 DSH 0.3.0-rc.2 的 `^24.22.3 || >=26.13.1`。插件功能代码与 `v1.0.0` 相同，无新增模型调用或行为变更。
 - **`v1.0.0`** — 首个公开发布：预览对比浮层、5 档强度、6 种玩法、三档对比、历史/撤销/恢复、可配置模型与长期偏好。
