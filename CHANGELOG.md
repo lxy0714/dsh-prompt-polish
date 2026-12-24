@@ -4,6 +4,13 @@
 
 ## 中文
 
+### 1.2.1 — 兼容 DSH 0.3.0-rc.5
+
+- `engines.dsh` 由 `0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4` 扩展为 `0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4 || 0.3.0-rc.5`。
+- **适配核对**：DSH `0.3.0-rc.4 → 0.3.0-rc.5` 的官方改动仅涉及 `pwsh` 工具省略 `description` 时的参数兼容与前台命令超时转入后台后的状态显示；本插件依赖的宿主服务 `webServer`、`llm` 与客户端插槽 `conversation.input.right`、`settings.section` 在 rc.5 中均仍然存在（已在 rc.5 SDK 中核对）。
+- **实测**：在 Node `24.22.3` 上，24 项单元测试全部通过；在隔离的 DSH `0.3.0-rc.5` profile 中从源码链接安装并启动 Web Host，`GET /_dsh/prompt-polish/config` 返回 200，`GET /_dsh/prompt-polish/models` 返回 200，空输入 `POST /_dsh/prompt-polish/polish` 返回 400。未调用真实模型，也未重做界面效果验证。
+- 插件运行代码（`index.js`、`client.js`）与 `v1.2.0` 逐字节相同；本版只改 `package.json` 的版本与 `engines.dsh`、README 与版本记录。
+
 ### 1.2.0 — 取消信号、并发去重与自动化测试
 
 - **取消**：`POST /polish` 与 `POST /polish/batch` 现在把客户端断开（面板关闭、页面刷新、连接中断）转成 `AbortSignal` 传给 `ctx.llm.stream()`。此前 `runOne()` 已接受 `signal` 参数但两处调用都没传，导致调用方走后模型仍在生成、照样计费；`/polish/batch` 顺序调用三档，最多白花三次。现在调用方一走即取消，且不再向已关闭的 socket 写响应。
@@ -35,6 +42,13 @@
 - 预览对比浮层、5 档强度、6 种玩法、三档对比、历史/撤销/恢复、可配置模型与长期偏好。
 
 ## English
+
+### 1.2.1 — DSH 0.3.0-rc.5 compatibility
+
+- `engines.dsh` extended from `0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4` to also list `0.3.0-rc.5`.
+- **Adaptation check.** The official `0.3.0-rc.4 → 0.3.0-rc.5` delta only touches the `pwsh` tool accepting an omitted `description` and background-job status display; the Host services `webServer` and `llm` and client slots `conversation.input.right` and `settings.section` used by this plugin still exist in rc.5 (checked in the rc.5 SDK).
+- **Verification.** On Node `24.22.3` all 24 unit tests pass. In an isolated DSH `0.3.0-rc.5` profile installed from the source link, the started Web Host answered `GET /_dsh/prompt-polish/config` with 200, `GET /_dsh/prompt-polish/models` with 200, and an empty `POST /_dsh/prompt-polish/polish` with 400. No real model was called and the UI effect was not re-verified.
+- Plugin runtime code (`index.js`, `client.js`) is byte-identical to `v1.2.0`; this release only changes `package.json` version and `engines.dsh`, the README and the changelog.
 
 ### 1.2.0 — Cancellation, request dedupe and automated tests
 

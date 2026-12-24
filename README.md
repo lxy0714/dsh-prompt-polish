@@ -8,23 +8,25 @@
 
 ## 安装
 
-本插件是一个 DSH bundle，包含 Host 端（`index.js`）与 Client 端（`client.js`），由 `cordis.patch.yml` 挂载。当前发布版本 **`v1.1.0`**，在 `package.json` 中声明支持 DSH `0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4`，要求 Node.js `^24.22.3 || >=26.13.1`。
+本插件是一个 DSH bundle，包含 Host 端（`index.js`）与 Client 端（`client.js`），由 `cordis.patch.yml` 挂载。当前发布版本 **`v1.2.1`**，在 `package.json` 中声明支持 DSH `0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4 || 0.3.0-rc.5`，要求 Node.js `^24.22.3 || >=26.13.1`。
 
 各版本的验证口径必须区分清楚：
 
 - **`v1.0.0`** — 在 DSH `0.3.0-rc.1` 上实测通过完整界面流程（润色调用、改动对比、结果切换、三档对比、设置保存与「采用」替换草稿）。
 - **`v1.0.1`** — 在 DSH `0.3.0-rc.2` + Node `24.22.3` 的隔离 profile 中验证了安装、组合加载与 Host 路由（配置读取、模型列表、空输入校验）。
 - **`v1.1.0`** — 把 `0.3.0-rc.3`、`0.3.0-rc.4` 加入 `engines.dsh` 声明。**这两个版本只做了静态核对，没有在新版本上跑界面流程或 Host 集成验证**；插件功能代码自 `v1.0.0` 起未改动。若你在 rc.3 / rc.4 上使用，请按 [Issues](https://github.com/lxy0714/dsh-prompt-polish/issues) 反馈实际情况。
+- **`v1.2.0`** — 传输层改进（取消、并发去重、批量提前终止）与 24 项 Host 自动化测试，详见下方版本记录。
+- **`v1.2.1`** — 把 `0.3.0-rc.5` 加入 `engines.dsh`。在 DSH `0.3.0-rc.5` + Node `24.22.3` 的隔离 profile 中实测通过源码链接安装、Web Host 启动与 Host 路由（`/_dsh/prompt-polish/config`、`/models` 返回 200，空输入 `POST /polish` 返回 400）；24 项单元测试全部通过。**未调用真实模型、未重做界面效果验证。**
 
 其他 DSH 版本未列入声明，请勿假定兼容。
 
 ### 方式一：从 Releases 下载固定版本（推荐）
 
-1. 打开 [Releases](https://github.com/lxy0714/dsh-prompt-polish/releases/tag/v1.1.0)，下载 `dsh-prompt-polish-1.1.0.tgz`（同页另附 `SHA256SUMS.txt` 用于校验）。
+1. 打开 [Releases](https://github.com/lxy0714/dsh-prompt-polish/releases/tag/v1.2.1)，下载 `dsh-prompt-polish-1.2.1.tgz`（同页另附 `SHA256SUMS.txt` 用于校验）。
 2. 通过 DSH 插件管理器添加该 TGZ 文件；或使用命令行（把 `<profile>` 换成你的实际 profile 名称）：
 
    ```sh
-   dsh plugin --profile <profile> add ./dsh-prompt-polish-1.1.0.tgz
+   dsh plugin --profile <profile> add ./dsh-prompt-polish-1.2.1.tgz
    ```
 
 3. 启用插件并刷新或重启 DSH。
@@ -32,7 +34,7 @@
 ### 方式二：直接从 GitHub 安装
 
 ```sh
-dsh plugin --profile web add github:lxy0714/dsh-prompt-polish#v1.1.0
+dsh plugin --profile web add github:lxy0714/dsh-prompt-polish#v1.2.1
 ```
 
 桌面用户请使用应用自己的插件管理器及实际 profile，不要把 `web` 原样套到所有部署。
@@ -89,7 +91,7 @@ cd dsh-prompt-polish
 - 「采用」会**整体替换**当前草稿；若草稿里含有 `@` 文件引用或附件，请先确认是否需要保留。
 - 撤销 / 恢复 / 历史只对当前页面有效，刷新或关闭页面后清空；历史最多保留 5 条。
 - 「生成三档对比」会连续调用模型 3 次，会产生 3 次用量。
-- 结果质量取决于所选模型；在 DSH 0.3.0-rc.1 上实测使用的是 `dp / deepseek-v4.1-flash`，其他模型未做效果验证。`v1.0.1` 在 DSH 0.3.0-rc.2 上只验证了安装、加载与 Host 路由，没有在 rc.2 上重新做真实模型的界面效果验证。`v1.1.0` 没有在 DSH 0.3.0-rc.3 / rc.4 上做任何运行验证，仅扩展了版本声明。
+- 结果质量取决于所选模型；在 DSH 0.3.0-rc.1 上实测使用的是 `dp / deepseek-v4.1-flash`，其他模型未做效果验证。`v1.0.1` 在 DSH 0.3.0-rc.2 上只验证了安装、加载与 Host 路由，没有在 rc.2 上重新做真实模型的界面效果验证。`v1.1.0` 没有在 DSH 0.3.0-rc.3 / rc.4 上做任何运行验证，仅扩展了版本声明。`v1.2.1` 在 DSH 0.3.0-rc.5 上验证了安装、加载与 Host 路由，同样没有重新做真实模型的界面效果验证。
 - 配置保存在用户目录的 `storages/dsh-prompt-polish.json`，不写入仓库。
 
 ## 权限与实现
@@ -120,6 +122,7 @@ cd dsh-prompt-polish
 
 ### 版本记录
 
+- **`v1.2.1`** — 兼容 DSH `0.3.0-rc.5`：`engines.dsh` 追加 `0.3.0-rc.5`。该版 DSH 官方改动仅涉及 `pwsh` 工具参数兼容与后台任务状态显示，本插件依赖的 `webServer` / `llm` 服务与 `conversation.input.right` / `settings.section` 插槽未变；已在隔离的 rc.5 profile 中实测安装、加载与 Host 路由（`/config`、`/models` 返回 200，空输入 `/polish` 返回 400），24 项单元测试通过。插件运行代码（`index.js`、`client.js`）未改。
 - **`v1.2.0`** — 传输层行为改进：请求中止信号接到模型流（关掉面板或刷新页面即取消生成，不再空烧 token，三档对比最多省 3 次调用）；同一草稿的并发请求合并为一次计费；`/polish/batch` 在调用方离开后不再发起后续档位。同时把 Host 端的安全与传输行为固化为 24 项自动化测试（`test/host.test.mjs`、`test/transport.test.mjs`），并加入 CI（Node 24.22.3 + 24 双矩阵）。
 - **`v1.1.1`** — 安全加固，无功能变更：`Host`/`Origin` 校验改为 URL 解析后精确比对（修复 `127.0.0.1:62045@evil.com` 这类前缀绕过，并在 `Host` 含 `/ \ ? # @` 或空白时直接拒绝）；拒绝 `Origin: null` 与非 http(s) 起源；`Origin` 端口必须与 `Host` 一致；`POST /log` 增加每分钟 60 条限流与 512 KB 文件上限（超出轮转）。插件代码与 `v1.1.0` 功能等价。
 - **`v1.1.0`** — 兼容性声明更新：`engines.dsh` 扩展为 `0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4`，纳入 DSH `0.3.0-rc.3` 与 `0.3.0-rc.4`。**口径说明**：这两个新版本只做了静态核对（`cordis.patch.yml` 引用的宿主服务 `webServer` / `llm`、客户端插槽 `conversation.input.right` / `settings.section` 在该版本仍然存在），**没有**在新版本上重跑界面流程、Host 集成或真实模型调用。插件功能代码与 `v1.0.1` 完全相同，无任何行为变更；本版本只改 `package.json` 的 `engines.dsh` 与本文档。
