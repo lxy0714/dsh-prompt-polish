@@ -40,7 +40,9 @@ jobs:
           node -e '
             const semver = (v) => v.split(".").map(Number);
             const [maj, min, pat] = semver(process.versions.node);
-            const ok = (maj === 24 && min >= 22 && pat >= 3) || maj > 26 || (maj === 26 && (min > 13 || (min === 13 && pat >= 1)));
+            // ^24.22.3 accepts every 24.x at or above 24.22.3 (e.g. 24.24.0);
+            // >=26.13.1 accepts 26.13.1+ and every later major (not 25.x).
+            const ok = (maj === 24 && (min > 22 || (min === 22 && pat >= 3))) || maj > 26 || (maj === 26 && (min > 13 || (min === 13 && pat >= 1)));
             if (!ok) { console.error(`Node ${process.versions.node} is outside ^24.22.3 || >=26.13.1`); process.exit(1); }
             console.log(`Node ${process.versions.node} satisfies engines.node`);
           '
