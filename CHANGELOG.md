@@ -4,6 +4,12 @@
 
 ## 中文
 
+### 1.3.0 — 兼容 DSH 0.4.0-rc.2
+
+- `engines.dsh` 扩展为 `0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4 || 0.3.0-rc.5 || 0.4.0-rc.2`；Node 要求保持 `^24.22.3 || >=26.13.1`。DSH 0.4 的若干接口（Agent 创建、会话 fork、工具注册表、压缩策略）有破坏性变更，但本插件依赖的 `webServer` / `llm` 宿主服务与 `conversation.input.right` / `settings.section` 客户端插槽在 rc.2 SDK 中仍然存在，插件运行代码无需改动。
+- **实测**（Node `24.22.3`）：`index.js`、`client.js` 语法检查通过；`test/host.test.mjs` 与 `test/transport.test.mjs` 共 24 项全部通过。在隔离的 DSH `0.4.0-rc.2` profile 中通过源码链接安装并启动 Web Host 后：`GET /_dsh/prompt-polish/config` 返回 200，`GET /_dsh/prompt-polish/models` 返回 200，空输入 `POST /_dsh/prompt-polish/polish` 返回 400（符合设计）。
+- **未做**：没有调用真实模型，没有在 rc.2 上重做真实模型的界面效果验证；本次是安装、加载与 Host 路由层验证。`index.js` 与 `client.js` 与 `v1.2.1` 逐字节相同；本版只改 `package.json`、README 与版本记录。
+
 ### 1.2.1 — 兼容 DSH 0.3.0-rc.5
 
 - `engines.dsh` 由 `0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4` 扩展为 `0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4 || 0.3.0-rc.5`。
@@ -42,6 +48,12 @@
 - 预览对比浮层、5 档强度、6 种玩法、三档对比、历史/撤销/恢复、可配置模型与长期偏好。
 
 ## English
+
+### 1.3.0 — DSH 0.4.0-rc.2 compatibility
+
+- `engines.dsh` extended to `0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4 || 0.3.0-rc.5 || 0.4.0-rc.2`; the Node requirement stays `^24.22.3 || >=26.13.1`. DSH 0.4 includes breaking changes in Agent creation, session fork, tool registries and compaction, but the `webServer` / `llm` Host services and `conversation.input.right` / `settings.section` client slots used by this plugin still exist in the rc.2 SDK, so plugin runtime code needed no change.
+- **Verified on Node `24.22.3`:** syntax checks for `index.js` and `client.js` pass; all 24 unit tests in `test/host.test.mjs` and `test/transport.test.mjs` pass. In an isolated DSH `0.4.0-rc.2` profile installed from the source link, the started Web Host answered `GET /_dsh/prompt-polish/config` with 200, `GET /_dsh/prompt-polish/models` with 200, and an empty `POST /_dsh/prompt-polish/polish` with 400 as designed.
+- **Not done:** no real model was called and the UI effect was not re-verified on rc.2; this is an install/load/Host-route verification. `index.js` and `client.js` are byte-identical to `v1.2.1`; this release only changes `package.json`, the README and the changelog.
 
 ### 1.2.1 — DSH 0.3.0-rc.5 compatibility
 
